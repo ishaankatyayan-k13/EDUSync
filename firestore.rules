@@ -1,0 +1,431 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Pillar 0: Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // GLOBAL PRIMITIVES & IDENTITY HELPERS
+    // =========================================================================
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'ishaankatyayan108@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function hasBinding() {
+      return isVerified() &&
+        exists(/databases/$(database)/documents/userBindings/$(request.auth.uid));
+    }
+
+    function getBinding() {
+      return get(/databases/$(database)/documents/userBindings/$(request.auth.uid)).data;
+    }
+
+    function isAnyBoundTeacher() {
+      return hasBinding() && getBinding().role == 'teacher';
+    }
+
+    function isTeacherForSection(sectionId) {
+      return hasBinding() &&
+        getBinding().role == 'teacher' &&
+        getBinding().sectionId == sectionId;
+    }
+
+    function isStudentForSection(sectionId) {
+      return hasBinding() &&
+        getBinding().role == 'student' &&
+        getBinding().sectionId == sectionId;
+    }
+
+    // =========================================================================
+    // VALIDATION BLUEPRINTS (Pillar 2: Strict Keys, Types & Size Bounds)
+    // =========================================================================
+
+    function isValidSchoolConfigMain(data) {
+      return data.keys().hasAll([
+          'schoolName', 'academicYear', 'principalId', 'principalName',
+          'startTime', 'initialized', 'schoolCode', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'schoolName', 'academicYear', 'principalId', 'principalName',
+          'startTime', 'initialized', 'schoolCode', 'updatedAt'
+        ]) &&
+        data.schoolName is string && data.schoolName.size() >= 1 && data.schoolName.size() <= 100 &&
+        data.academicYear is string && data.academicYear.size() >= 1 && data.academicYear.size() <= 20 &&
+        data.principalId is string && data.principalId.size() >= 2 && data.principalId.size() <= 32 &&
+        data.principalName is string && data.principalName.size() >= 1 && data.principalName.size() <= 100 &&
+        data.startTime is string && data.startTime.size() >= 1 && data.startTime.size() <= 16 &&
+        data.initialized is bool &&
+        data.schoolCode is string && data.schoolCode == 'EDUSYNC' &&
+        data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidStudentIndex(data) {
+      return data.keys().hasAll(['schoolCode', 'map', 'totalStudents', 'updatedAt']) &&
+        data.keys().hasOnly(['schoolCode', 'map', 'totalStudents', 'updatedAt']) &&
+        data.schoolCode is string && data.schoolCode == 'EDUSYNC' &&
+        data.map is map &&
+        data.totalStudents is number && data.totalStudents >= 0 && data.totalStudents <= 5000 &&
+        data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidStaffAuth(data, staffId) {
+      return data.keys().hasAll(['staffId', 'role', 'sectionId', 'passwordHash', 'salt', 'active', 'updatedAt']) &&
+        data.keys().hasOnly(['staffId', 'role', 'sectionId', 'passwordHash', 'salt', 'active', 'updatedAt']) &&
+        data.staffId is string && data.staffId == staffId && data.staffId.size() <= 32 &&
+        data.role is string && data.role in ['principal', 'teacher'] &&
+        data.sectionId is string && data.sectionId.size() <= 16 &&
+        data.passwordHash is string && data.passwordHash.size() >= 32 && data.passwordHash.size() <= 128 &&
+        data.salt is string && data.salt.size() >= 8 && data.salt.size() <= 64 &&
+        data.active is bool &&
+        data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidSectionAuth(data, sectionId) {
+      return data.keys().hasAll(['sectionId', 'hashes', 'updatedAt']) &&
+        data.keys().hasOnly(['sectionId', 'hashes', 'updatedAt']) &&
+        data.sectionId is string && data.sectionId == sectionId && data.sectionId.size() <= 16 &&
+        data.hashes is map &&
+        data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidUserBinding(data, uid) {
+      return data.keys().hasAll(['uid', 'role', 'portalId', 'sectionId', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'role', 'portalId', 'sectionId', 'updatedAt']) &&
+        data.uid is string && data.uid == uid && data.uid.size() <= 128 &&
+        data.role is string && data.role in ['principal', 'teacher', 'student'] &&
+        data.portalId is string && data.portalId.size() >= 2 && data.portalId.size() <= 32 &&
+        data.sectionId is string && data.sectionId.size() >= 1 && data.sectionId.size() <= 16 &&
+        data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidTeacher(data, teacherId) {
+      return data.keys().hasAll([
+          'id', 'schoolCode', 'name', 'subject', 'assignedSectionId', 'gradeBand',
+          'employmentStatus', 'leaveStatus', 'leaveStartDate', 'leaveDays', 'leaveReason', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'schoolCode', 'name', 'subject', 'assignedSectionId', 'gradeBand',
+          'employmentStatus', 'leaveStatus', 'leaveStartDate', 'leaveDays', 'leaveReason', 'updatedAt'
+        ]) &&
+        data.id is string && data.id == teacherId && data.id.size() <= 32 &&
+        data.schoolCode is string && data.schoolCode == 'EDUSYNC' &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 60 &&
+        data.assignedSectionId is string && data.assignedSectionId.size() >= 1 && data.assignedSectionId.size() <= 16 &&
+        data.gradeBand is string && data.gradeBand in ['Foundational', 'Primary', 'Middle', 'Secondary'] &&
+        data.employmentStatus is string && data.employmentStatus in ['active', 'left'] &&
+        data.leaveStatus is string && data.leaveStatus in ['present', 'absent', 'on_leave'] &&
+        data.leaveStartDate is string && data.leaveStartDate.size() <= 16 &&
+        data.leaveDays is number && data.leaveDays >= 0 && data.leaveDays <= 90 &&
+        data.leaveReason is string && data.leaveReason.size() <= 200 &&
+        data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidTeacherCredential(data, teacherId) {
+      return data.keys().hasAll(['teacherId', 'issuedCode', 'phone', 'updatedAt']) &&
+        data.keys().hasOnly(['teacherId', 'issuedCode', 'phone', 'updatedAt']) &&
+        data.teacherId is string && data.teacherId == teacherId && data.teacherId.size() <= 32 &&
+        data.issuedCode is string && data.issuedCode.size() >= 1 && data.issuedCode.size() <= 64 &&
+        data.phone is string && data.phone.size() <= 32 &&
+        data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidSectionRoster(data, sectionId) {
+      return data.keys().hasAll([
+          'sectionId', 'schoolCode', 'grade', 'sectionLetter', 'classTeacherId', 'students', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'sectionId', 'schoolCode', 'grade', 'sectionLetter', 'classTeacherId', 'students', 'updatedAt'
+        ]) &&
+        data.sectionId is string && data.sectionId == sectionId && data.sectionId.size() <= 16 &&
+        data.schoolCode is string && data.schoolCode == 'EDUSYNC' &&
+        data.grade is string && data.grade.size() >= 1 && data.grade.size() <= 16 &&
+        data.sectionLetter is string && data.sectionLetter in ['A', 'B', 'C', 'D'] &&
+        data.classTeacherId is string && data.classTeacherId.size() <= 32 &&
+        data.students is list && data.students.size() <= 60 &&
+        (data.students.size() == 0 || data.students[0] is map) &&
+        data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidSectionCredential(data, sectionId) {
+      return data.keys().hasAll(['sectionId', 'records', 'updatedAt']) &&
+        data.keys().hasOnly(['sectionId', 'records', 'updatedAt']) &&
+        data.sectionId is string && data.sectionId == sectionId && data.sectionId.size() <= 16 &&
+        data.records is map &&
+        data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidTimetable(data, sectionId) {
+      return data.keys().hasAll(['sectionId', 'schoolCode', 'days', 'updatedAt']) &&
+        data.keys().hasOnly(['sectionId', 'schoolCode', 'days', 'updatedAt']) &&
+        data.sectionId is string && data.sectionId == sectionId && data.sectionId.size() <= 16 &&
+        data.schoolCode is string && data.schoolCode == 'EDUSYNC' &&
+        data.days is map &&
+        data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidSubstitutionDay(data, dateStr) {
+      return data.keys().hasAll(['dateStr', 'schoolCode', 'assignments', 'updatedAt']) &&
+        data.keys().hasOnly(['dateStr', 'schoolCode', 'assignments', 'updatedAt']) &&
+        data.dateStr is string && data.dateStr == dateStr && data.dateStr.size() <= 16 &&
+        data.schoolCode is string && data.schoolCode == 'EDUSYNC' &&
+        data.assignments is list && data.assignments.size() <= 350 &&
+        (data.assignments.size() == 0 || data.assignments[0] is map) &&
+        data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidAttendance(data, docId) {
+      return data.keys().hasAll(['id', 'sectionId', 'dateStr', 'markedBy', 'statuses', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'sectionId', 'dateStr', 'markedBy', 'statuses', 'updatedAt']) &&
+        data.id is string && data.id == docId && data.id.size() <= 48 &&
+        data.sectionId is string && data.sectionId.size() >= 1 && data.sectionId.size() <= 16 &&
+        data.dateStr is string && data.dateStr.size() >= 8 && data.dateStr.size() <= 16 &&
+        data.markedBy is string && data.markedBy.size() >= 1 && data.markedBy.size() <= 32 &&
+        data.statuses is map &&
+        data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidDiary(data, docId) {
+      return data.keys().hasAll([
+          'id', 'sectionId', 'dateStr', 'todayTopics', 'homework',
+          'tomorrowPlan', 'specialNotice', 'updatedBy', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'sectionId', 'dateStr', 'todayTopics', 'homework',
+          'tomorrowPlan', 'specialNotice', 'updatedBy', 'updatedAt'
+        ]) &&
+        data.id is string && data.id == docId && data.id.size() <= 48 &&
+        data.sectionId is string && data.sectionId.size() >= 1 && data.sectionId.size() <= 16 &&
+        data.dateStr is string && data.dateStr.size() >= 8 && data.dateStr.size() <= 16 &&
+        data.todayTopics is string && data.todayTopics.size() <= 2000 &&
+        data.homework is string && data.homework.size() <= 2000 &&
+        data.tomorrowPlan is string && data.tomorrowPlan.size() <= 2000 &&
+        data.specialNotice is string && data.specialNotice.size() <= 600 &&
+        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 64 &&
+        data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    // =========================================================================
+    // COLLECTION RULES
+    // =========================================================================
+
+    match /admins/{uid} {
+      allow get: if isVerified() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list, create, update, delete: if isAdmin();
+    }
+
+    match /schoolConfig/{configId} {
+      allow get: if isVerified() && isValidId(configId) && configId in ['main', 'studentIndex'];
+      allow list: if false;
+      allow create, update: if isVerified() && isValidId(configId) &&
+        ((configId == 'main' && isValidSchoolConfigMain(incoming())) ||
+         (configId == 'studentIndex' && isValidStudentIndex(incoming()))) &&
+        isAdmin();
+      allow delete: if false;
+    }
+
+    // Non-PII single-ID staff login lookup (no list allowed)
+    match /staffAuth/{staffId} {
+      allow get: if isVerified() && isValidId(staffId);
+      allow list: if false;
+      allow create, update: if isVerified() && isValidId(staffId) &&
+        isValidStaffAuth(incoming(), staffId) && isAdmin();
+      allow delete: if isAdmin() && isValidId(staffId);
+    }
+
+    // Non-PII per-section student auth hashes (no list allowed)
+    match /sectionAuth/{sectionId} {
+      allow get: if isVerified() && isValidId(sectionId);
+      allow list: if false;
+      allow create: if isVerified() && isValidId(sectionId) &&
+        isValidSectionAuth(incoming(), sectionId) &&
+        (isAdmin() || isTeacherForSection(sectionId));
+      allow update: if isVerified() && isValidId(sectionId) &&
+        isValidSectionAuth(incoming(), sectionId) &&
+        (isAdmin() || (
+          isTeacherForSection(sectionId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['hashes', 'updatedAt'])
+        ));
+      allow delete: if isAdmin() && isValidId(sectionId);
+    }
+
+    // Hardened Role Binding: Non-admins may ONLY self-bind as read-only 'student';
+    // privileged 'principal' and 'teacher' bindings require Principal (isAdmin) authority.
+    match /userBindings/{uid} {
+      allow get: if isVerified() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerified() && isValidId(uid) &&
+        isValidUserBinding(incoming(), uid) &&
+        (isAdmin() || (
+          request.auth.uid == uid &&
+          incoming().role == 'student' &&
+          exists(/databases/$(database)/documents/sectionRosters/$(incoming().sectionId))
+        ));
+      allow update: if isVerified() && isValidId(uid) &&
+        isValidUserBinding(incoming(), uid) &&
+        (isAdmin() || (
+          request.auth.uid == uid &&
+          incoming().role == 'student' &&
+          existing().role == 'student' &&
+          exists(/databases/$(database)/documents/sectionRosters/$(incoming().sectionId)) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['portalId', 'sectionId', 'updatedAt'])
+        ));
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    match /teachers/{teacherId} {
+      allow get: if isVerified() && isValidId(teacherId);
+      allow list: if isVerified() && resource.data.schoolCode == 'EDUSYNC';
+      allow create: if isVerified() && isValidId(teacherId) &&
+        isValidTeacher(incoming(), teacherId) && isAdmin();
+      allow update: if isVerified() && isValidId(teacherId) &&
+        isValidTeacher(incoming(), teacherId) && isAdmin();
+      allow delete: if isAdmin() && isValidId(teacherId);
+    }
+
+    // Pillar 6 PII Isolation: Principal-only teacher issued codes and phone numbers
+    match /teacherCredentials/{teacherId} {
+      allow get: if isAdmin() && isValidId(teacherId);
+      allow list: if isAdmin();
+      allow create, update: if isVerified() && isValidId(teacherId) &&
+        isValidTeacherCredential(incoming(), teacherId) && isAdmin();
+      allow delete: if isAdmin() && isValidId(teacherId);
+    }
+
+    match /sectionRosters/{sectionId} {
+      allow get: if isVerified() && isValidId(sectionId) &&
+        (isAdmin() || isAnyBoundTeacher() || isStudentForSection(sectionId));
+      allow list: if isVerified() && resource.data.schoolCode == 'EDUSYNC' &&
+        (isAdmin() || isAnyBoundTeacher());
+      allow create: if isVerified() && isValidId(sectionId) &&
+        isValidSectionRoster(incoming(), sectionId) && isAdmin();
+      allow update: if isVerified() && isValidId(sectionId) &&
+        isValidSectionRoster(incoming(), sectionId) && (
+          isAdmin() || (
+            isTeacherForSection(sectionId) &&
+            incoming().sectionId == existing().sectionId &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['students', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(sectionId);
+    }
+
+    // Pillar 6 PII Isolation: Student access codes and guardian phones restricted to Principal & assigned Class Teacher
+    match /sectionCredentials/{sectionId} {
+      allow get: if isVerified() && isValidId(sectionId) &&
+        (isAdmin() || isTeacherForSection(sectionId));
+      allow list: if isAdmin();
+      allow create: if isVerified() && isValidId(sectionId) &&
+        isValidSectionCredential(incoming(), sectionId) &&
+        (isAdmin() || isTeacherForSection(sectionId));
+      allow update: if isVerified() && isValidId(sectionId) &&
+        isValidSectionCredential(incoming(), sectionId) && (
+          isAdmin() || (
+            isTeacherForSection(sectionId) &&
+            incoming().sectionId == existing().sectionId &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['records', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(sectionId);
+    }
+
+    match /timetables/{sectionId} {
+      allow get: if isVerified() && isValidId(sectionId);
+      allow list: if isVerified() && resource.data.schoolCode == 'EDUSYNC';
+      allow create, update: if isVerified() && isValidId(sectionId) &&
+        isValidTimetable(incoming(), sectionId) && isAdmin();
+      allow delete: if isAdmin() && isValidId(sectionId);
+    }
+
+    match /substitutions/{dateStr} {
+      allow get: if isVerified() && isValidId(dateStr);
+      allow list: if isVerified() && resource.data.schoolCode == 'EDUSYNC';
+      allow create, update: if isVerified() && isValidId(dateStr) &&
+        isValidSubstitutionDay(incoming(), dateStr) && isAdmin();
+      allow delete: if isAdmin() && isValidId(dateStr);
+    }
+
+    match /attendance/{sectionDateId} {
+      allow get: if isVerified() && isValidId(sectionDateId) && (
+        resource == null ||
+        isAdmin() ||
+        isTeacherForSection(resource.data.sectionId) ||
+        isStudentForSection(resource.data.sectionId)
+      );
+      allow list: if isVerified() && (
+        isAdmin() ||
+        (hasBinding() && resource.data.sectionId == getBinding().sectionId)
+      );
+      allow create: if isVerified() && isValidId(sectionDateId) &&
+        isValidAttendance(incoming(), sectionDateId) &&
+        (isAdmin() || isTeacherForSection(incoming().sectionId));
+      allow update: if isVerified() && isValidId(sectionDateId) &&
+        isValidAttendance(incoming(), sectionDateId) && (
+          isAdmin() || (
+            isTeacherForSection(existing().sectionId) &&
+            incoming().sectionId == existing().sectionId &&
+            incoming().dateStr == existing().dateStr &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['markedBy', 'statuses', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(sectionDateId);
+    }
+
+    match /diaries/{sectionDateId} {
+      allow get: if isVerified() && isValidId(sectionDateId) && (
+        resource == null ||
+        isAdmin() ||
+        isAnyBoundTeacher() ||
+        isStudentForSection(resource.data.sectionId)
+      );
+      allow list: if isVerified() && (
+        isAdmin() ||
+        isAnyBoundTeacher() ||
+        (hasBinding() && resource.data.sectionId == getBinding().sectionId)
+      );
+      allow create: if isVerified() && isValidId(sectionDateId) &&
+        isValidDiary(incoming(), sectionDateId) &&
+        (isAdmin() || isAnyBoundTeacher());
+      allow update: if isVerified() && isValidId(sectionDateId) &&
+        isValidDiary(incoming(), sectionDateId) && (
+          isAdmin() || (
+            isAnyBoundTeacher() &&
+            incoming().sectionId == existing().sectionId &&
+            incoming().dateStr == existing().dateStr &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'todayTopics', 'homework', 'tomorrowPlan', 'specialNotice', 'updatedBy', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(sectionDateId);
+    }
+  }
+}

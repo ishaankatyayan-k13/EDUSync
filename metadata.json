@@ -1,0 +1,6 @@
+{
+  "name": "EduSync — Private School Operations Portal",
+  "description": "Private cloud-synced school management portal for 48 sections (LKG to Class 10), 48 teachers, 1,680+ students, smart substitutions, daily attendance, and read-only study diaries.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

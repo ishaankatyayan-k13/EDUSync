@@ -1,0 +1,35 @@
+{
+  "appId": "org.edusync.school",
+  "productName": "EduSync School Software",
+  "directories": {
+    "output": "release"
+  },
+  "files": [
+    "dist/**/*",
+    "electron/**/*",
+    "public/pwa-512x512.png",
+    "package.json"
+  ],
+  "extraMetadata": {
+    "main": "electron/main.cjs"
+  },
+  "win": {
+    "target": [
+      {
+        "target": "nsis",
+        "arch": ["x64"]
+      }
+    ],
+    "icon": "public/pwa-512x512.png"
+  },
+  "mac": {
+    "target": ["dmg"],
+    "category": "public.app-category.education",
+    "icon": "public/pwa-512x512.png"
+  },
+  "linux": {
+    "target": ["AppImage"],
+    "category": "Education",
+    "icon": "public/pwa-512x512.png"
+  }
+}

@@ -1,0 +1,234 @@
+{
+  "entities": {
+    "SchoolConfig": {
+      "title": "SchoolConfig",
+      "description": "Core school configuration, academic year, bell schedule metadata, and initialization status.",
+      "type": "object",
+      "properties": {
+        "schoolName": { "type": "string", "maxLength": 100 },
+        "academicYear": { "type": "string", "maxLength": 20 },
+        "principalId": { "type": "string", "maxLength": 32, "pattern": "^[A-Z0-9_\\-]+$" },
+        "principalName": { "type": "string", "maxLength": 100 },
+        "startTime": { "type": "string", "maxLength": 16 },
+        "initialized": { "type": "boolean" },
+        "schoolCode": { "type": "string", "maxLength": 16 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["schoolName", "academicYear", "principalId", "principalName", "startTime", "initialized", "schoolCode", "updatedAt"]
+    },
+    "StudentIndex": {
+      "title": "StudentIndex",
+      "description": "Compact student ID to section ID lookup map for O(1) student portal authentication.",
+      "type": "object",
+      "properties": {
+        "schoolCode": { "type": "string", "maxLength": 16 },
+        "map": { "type": "object" },
+        "totalStudents": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["schoolCode", "map", "totalStudents", "updatedAt"]
+    },
+    "StaffAuth": {
+      "title": "StaffAuth",
+      "description": "Non-PII credential hash record for single-ID staff login lookup without role pickers.",
+      "type": "object",
+      "properties": {
+        "staffId": { "type": "string", "maxLength": 32, "pattern": "^[A-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["principal", "teacher"] },
+        "sectionId": { "type": "string", "maxLength": 16 },
+        "passwordHash": { "type": "string", "maxLength": 128 },
+        "salt": { "type": "string", "maxLength": 64 },
+        "active": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["staffId", "role", "sectionId", "passwordHash", "salt", "active", "updatedAt"]
+    },
+    "SectionAuth": {
+      "title": "SectionAuth",
+      "description": "Non-PII hashed student credential map scoped to a single school section.",
+      "type": "object",
+      "properties": {
+        "sectionId": { "type": "string", "maxLength": 16, "pattern": "^[A-Z0-9_\\-]+$" },
+        "hashes": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sectionId", "hashes", "updatedAt"]
+    },
+    "UserBinding": {
+      "title": "UserBinding",
+      "description": "Maps a verified Firebase Auth UID to an EduSync school role and section.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "role": { "type": "string", "enum": ["principal", "teacher", "student"] },
+        "portalId": { "type": "string", "maxLength": 32, "pattern": "^[A-Z0-9_\\-]+$" },
+        "sectionId": { "type": "string", "maxLength": 16 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "role", "portalId", "sectionId", "updatedAt"]
+    },
+    "Teacher": {
+      "title": "Teacher",
+      "description": "Academic profile, assigned class teacher section, and daily leave status for a teacher.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 32, "pattern": "^[A-Z0-9_\\-]+$" },
+        "schoolCode": { "type": "string", "maxLength": 16 },
+        "name": { "type": "string", "maxLength": 100 },
+        "subject": { "type": "string", "maxLength": 60 },
+        "assignedSectionId": { "type": "string", "maxLength": 16 },
+        "gradeBand": { "type": "string", "enum": ["Foundational", "Primary", "Middle", "Secondary"] },
+        "employmentStatus": { "type": "string", "enum": ["active", "left"] },
+        "leaveStatus": { "type": "string", "enum": ["present", "absent", "on_leave"] },
+        "leaveStartDate": { "type": "string", "maxLength": 16 },
+        "leaveDays": { "type": "number" },
+        "leaveReason": { "type": "string", "maxLength": 200 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "schoolCode", "name", "subject", "assignedSectionId", "gradeBand", "employmentStatus", "leaveStatus", "leaveStartDate", "leaveDays", "leaveReason", "updatedAt"]
+    },
+    "TeacherCredential": {
+      "title": "TeacherCredential",
+      "description": "Principal-only private staff contact info and issued portal access code.",
+      "type": "object",
+      "properties": {
+        "teacherId": { "type": "string", "maxLength": 32, "pattern": "^[A-Z0-9_\\-]+$" },
+        "issuedCode": { "type": "string", "maxLength": 64 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["teacherId", "issuedCode", "phone", "updatedAt"]
+    },
+    "SectionRoster": {
+      "title": "SectionRoster",
+      "description": "Academic student roster for one of the 48 school sections (bounded to 60 students max).",
+      "type": "object",
+      "properties": {
+        "sectionId": { "type": "string", "maxLength": 16, "pattern": "^[A-Z0-9_\\-]+$" },
+        "schoolCode": { "type": "string", "maxLength": 16 },
+        "grade": { "type": "string", "maxLength": 16 },
+        "sectionLetter": { "type": "string", "maxLength": 4 },
+        "classTeacherId": { "type": "string", "maxLength": 32 },
+        "students": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sectionId", "schoolCode", "grade", "sectionLetter", "classTeacherId", "students", "updatedAt"]
+    },
+    "SectionCredential": {
+      "title": "SectionCredential",
+      "description": "Principal and Class Teacher private student login access codes and guardian contacts.",
+      "type": "object",
+      "properties": {
+        "sectionId": { "type": "string", "maxLength": 16, "pattern": "^[A-Z0-9_\\-]+$" },
+        "records": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sectionId", "records", "updatedAt"]
+    },
+    "Timetable": {
+      "title": "Timetable",
+      "description": "Weekly Monday–Saturday 8-period timetable for a school section.",
+      "type": "object",
+      "properties": {
+        "sectionId": { "type": "string", "maxLength": 16, "pattern": "^[A-Z0-9_\\-]+$" },
+        "schoolCode": { "type": "string", "maxLength": 16 },
+        "days": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sectionId", "schoolCode", "days", "updatedAt"]
+    },
+    "SubstitutionDay": {
+      "title": "SubstitutionDay",
+      "description": "Active substitutions and extended-leave free period decisions for a specific calendar date.",
+      "type": "object",
+      "properties": {
+        "dateStr": { "type": "string", "maxLength": 16, "pattern": "^[0-9\\-]+$" },
+        "schoolCode": { "type": "string", "maxLength": 16 },
+        "assignments": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["dateStr", "schoolCode", "assignments", "updatedAt"]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "Daily attendance map for a section on a given date.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 48, "pattern": "^[A-Z0-9_\\-]+$" },
+        "sectionId": { "type": "string", "maxLength": 16 },
+        "dateStr": { "type": "string", "maxLength": 16 },
+        "markedBy": { "type": "string", "maxLength": 32 },
+        "statuses": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "sectionId", "dateStr", "markedBy", "statuses", "updatedAt"]
+    },
+    "DiaryEntry": {
+      "title": "DiaryEntry",
+      "description": "Daily study diary containing today's classwork, homework, and tomorrow's study plan for a section.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 48, "pattern": "^[A-Z0-9_\\-]+$" },
+        "sectionId": { "type": "string", "maxLength": 16 },
+        "dateStr": { "type": "string", "maxLength": 16 },
+        "todayTopics": { "type": "string", "maxLength": 2000 },
+        "homework": { "type": "string", "maxLength": 2000 },
+        "tomorrowPlan": { "type": "string", "maxLength": 2000 },
+        "specialNotice": { "type": "string", "maxLength": 600 },
+        "updatedBy": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "sectionId", "dateStr", "todayTopics", "homework", "tomorrowPlan", "specialNotice", "updatedBy", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/schoolConfig/{configId}": {
+      "schema": { "$ref": "#/entities/SchoolConfig" },
+      "description": "School settings (main) and student ID section index (studentIndex)."
+    },
+    "/staffAuth/{staffId}": {
+      "schema": { "$ref": "#/entities/StaffAuth" },
+      "description": "Single-ID hashed credentials for Principal and Teachers."
+    },
+    "/sectionAuth/{sectionId}": {
+      "schema": { "$ref": "#/entities/SectionAuth" },
+      "description": "Per-section hashed student credentials."
+    },
+    "/userBindings/{uid}": {
+      "schema": { "$ref": "#/entities/UserBinding" },
+      "description": "Verified Firebase UID to EduSync role bindings."
+    },
+    "/teachers/{teacherId}": {
+      "schema": { "$ref": "#/entities/Teacher" },
+      "description": "All 48 teachers with section assignment and leave status."
+    },
+    "/teacherCredentials/{teacherId}": {
+      "schema": { "$ref": "#/entities/TeacherCredential" },
+      "description": "Principal-only teacher issued access codes and phone numbers."
+    },
+    "/sectionRosters/{sectionId}": {
+      "schema": { "$ref": "#/entities/SectionRoster" },
+      "description": "48 section rosters containing 35+ students each."
+    },
+    "/sectionCredentials/{sectionId}": {
+      "schema": { "$ref": "#/entities/SectionCredential" },
+      "description": "Private student login codes and parent contact numbers per section."
+    },
+    "/timetables/{sectionId}": {
+      "schema": { "$ref": "#/entities/Timetable" },
+      "description": "Weekly 6-day by 8-period timetables for all 48 sections."
+    },
+    "/substitutions/{dateStr}": {
+      "schema": { "$ref": "#/entities/SubstitutionDay" },
+      "description": "Daily teacher substitution and extended-leave free period overrides."
+    },
+    "/attendance/{sectionDateId}": {
+      "schema": { "$ref": "#/entities/AttendanceRecord" },
+      "description": "Daily student attendance records per section and date."
+    },
+    "/diaries/{sectionDateId}": {
+      "schema": { "$ref": "#/entities/DiaryEntry" },
+      "description": "Daily homework and study diaries per section and date."
+    }
+  }
+}
