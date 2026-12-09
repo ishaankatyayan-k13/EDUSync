@@ -9,7 +9,6 @@ import {
   KeyRound,
   Loader2,
   LogOut,
-  ShieldCheck,
   Users,
 } from 'lucide-react';
 import { auth, BOOTSTRAP_ADMIN_EMAIL, googleProvider } from '../lib/firebase';
@@ -20,9 +19,9 @@ import {
   initializeSchoolCloud,
 } from '../services/schoolFirestore';
 import type { PortalSession, SchoolConfig } from '../types/school';
+import { SchoolGateScene } from './SchoolGateScene';
 import { SoftwareInstallControl } from './SoftwareInstallControl';
 
-const HERO_IMG = '/src/assets/images/edusync_campus_hero_1796747944963.jpg';
 const CREST_IMG = '/src/assets/images/edusync_crest_1796747939800.jpg';
 
 interface PortalLoginGateProps {
@@ -40,7 +39,6 @@ export const PortalLoginGate: React.FC<PortalLoginGateProps> = ({
   onSchoolInitialized,
   onAuthenticated,
 }) => {
-  const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [crestImgFailed, setCrestImgFailed] = useState(false);
 
   // Two-tab login: 'staff' or 'student' (under Staff, NO role option is displayed!)
@@ -97,12 +95,13 @@ export const PortalLoginGate: React.FC<PortalLoginGateProps> = ({
         onProgress: setSetupProgress,
       });
       onSchoolInitialized(cfg);
-      // Pre-fill Principal ID so they can immediately sign in or test
       setPortalId(cfg.principalId);
       setPassword('');
       setSetupProgress('');
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to initialize school cloud workspace.');
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Failed to set up school workspace.'
+      );
       setSetupProgress('');
     } finally {
       setSubmitting(false);
@@ -129,80 +128,16 @@ export const PortalLoginGate: React.FC<PortalLoginGateProps> = ({
 
   return (
     <div className="min-h-screen bg-[#F8F6EE] text-[#2E3A2F] grid grid-cols-1 lg:grid-cols-12">
-      {/* Left Architectural Visual Panel */}
-      <div className="relative hidden lg:flex lg:col-span-5 xl:col-span-5 flex-col justify-between overflow-hidden bg-[#2E3A2F] text-[#F8F6EE]">
-        {!heroImgFailed ? (
-          <img
-            src={HERO_IMG}
-            alt="Sunlit private school courtyard with limestone walls and olive trees"
-            referrerPolicy="no-referrer"
-            onError={() => setHeroImgFailed(true)}
-            className="absolute inset-0 w-full h-full object-cover opacity-85"
-          />
-        ) : (
-          <div className="absolute inset-0 bg-gradient-to-br from-[#2E3A2F] via-[#3F5141] to-[#6B7F5B]" />
-        )}
-        <div className="absolute inset-0 bg-gradient-to-t from-[#1E271F]/92 via-[#2E3A2F]/45 to-[#1E271F]/35" />
-
-        <div className="relative z-10 p-10 flex items-center gap-3.5">
-          <div className="w-11 h-11 rounded-md overflow-hidden bg-[#F8F6EE] border border-[#D9C9B2]/50 shrink-0 flex items-center justify-center">
-            {!crestImgFailed ? (
-              <img
-                src={CREST_IMG}
-                alt="EduSync School Crest"
-                referrerPolicy="no-referrer"
-                onError={() => setCrestImgFailed(true)}
-                className="w-full h-full object-cover"
-              />
-            ) : (
-              <BookOpen className="w-5 h-5 text-[#2E3A2F]" />
-            )}
-          </div>
-          <span className="font-editorial text-xl font-semibold tracking-tight text-[#F8F6EE]">
-            EduSync
-          </span>
-        </div>
-
-        <div className="relative z-10 p-10 space-y-6">
-          <div className="space-y-3 max-w-md">
-            <p className="text-xs font-mono tracking-wider text-[#D9C9B2]">
-              PRIVATE ACADEMIC NETWORK · LKG TO CLASS 10
-            </p>
-            <h1 className="font-editorial text-4xl font-semibold leading-tight text-[#F8F6EE]">
-              {schoolConfig?.schoolName || 'Calm, unified daily operations for your school.'}
-            </h1>
-            <p className="text-sm text-[#F8F6EE]/80 leading-relaxed">
-              48 sections, 48 dedicated teachers, conflict-free 8-period timetables, smart
-              substitution coverage, attendance registers, and read-only student study diaries.
-            </p>
-          </div>
-
-          <div className="pt-5 border-t border-[#F8F6EE]/20 grid grid-cols-3 gap-6 text-xs">
-            <div>
-              <div className="font-mono text-lg font-medium text-[#F8F6EE] tabular-nums">48</div>
-              <div className="text-[#D9C9B2] mt-0.5">Sections · LKG–10</div>
-            </div>
-            <div>
-              <div className="font-mono text-lg font-medium text-[#F8F6EE] tabular-nums">
-                08:00–02:00
-              </div>
-              <div className="text-[#D9C9B2] mt-0.5">8-Period Bell Day</div>
-            </div>
-            <div>
-              <div className="font-mono text-lg font-medium text-[#F8F6EE] tabular-nums">
-                2nd &amp; 4th Sat
-              </div>
-              <div className="text-[#D9C9B2] mt-0.5">Scheduled Leave</div>
-            </div>
-          </div>
-        </div>
+      {/* Animated School Gates & Courtyard Playground Showcase */}
+      <div className="relative lg:col-span-7 xl:col-span-7 overflow-hidden border-b lg:border-b-0 lg:border-r border-[#D9C9B2]/70">
+        <SchoolGateScene schoolName={schoolConfig?.schoolName || 'EduSync Academy'} />
       </div>
 
-      {/* Right Authentication Workspace */}
-      <div className="lg:col-span-7 xl:col-span-7 flex flex-col justify-between p-6 sm:p-10 lg:p-14">
+      {/* Right Sign-In Workspace */}
+      <div className="lg:col-span-5 xl:col-span-5 flex flex-col justify-between p-6 sm:p-10 lg:p-12 bg-[#F8F6EE]">
         <div className="flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 lg:hidden">
-            <div className="w-9 h-9 rounded-md overflow-hidden border border-[#D9C9B2] bg-[#FDFCF8] flex items-center justify-center">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-md overflow-hidden border border-[#D9C9B2] bg-[#FDFCF8] flex items-center justify-center shrink-0">
               {!crestImgFailed ? (
                 <img
                   src={CREST_IMG}
@@ -215,40 +150,35 @@ export const PortalLoginGate: React.FC<PortalLoginGateProps> = ({
                 <BookOpen className="w-4 h-4 text-[#2E3A2F]" />
               )}
             </div>
-            <span className="font-editorial text-lg font-semibold text-[#2E3A2F]">EduSync</span>
+            <span className="font-editorial text-lg font-semibold text-[#2E3A2F] whitespace-nowrap">
+              EduSync
+            </span>
           </div>
 
-          <div className="ml-auto flex items-center gap-3 text-xs text-[#5C665B]">
+          <div className="flex items-center gap-3 text-xs text-[#5C665B]">
             <SoftwareInstallControl variant="header" />
             {firebaseUser ? (
-              <>
-                <span className="truncate max-w-[200px] hidden sm:inline">{firebaseUser.email}</span>
-                <button
-                  type="button"
-                  onClick={() => signOut(auth)}
-                  className="inline-flex items-center gap-1.5 text-[#2E3A2F] hover:text-[#C96F4F] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                  Switch Account
-                </button>
-              </>
+              <button
+                type="button"
+                onClick={() => signOut(auth)}
+                className="inline-flex items-center gap-1.5 text-[#2E3A2F] hover:text-[#C96F4F] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                Switch Account
+              </button>
             ) : null}
           </div>
         </div>
 
-        <div className="my-auto py-8 max-w-md w-full mx-auto">
+        <div className="my-auto py-8 max-w-sm w-full mx-auto">
           {!firebaseUser ? (
-            /* Step 1: Connect Google Account for Verified Firebase Cloud Sync */
             <div className="space-y-6">
-              <div className="space-y-2">
-                <p className="text-xs font-mono text-[#6B7F5B]">STEP 1 · SECURE CLOUD SESSION</p>
-                <h2 className="font-editorial text-3xl font-semibold text-[#2E3A2F]">
-                  Connect to School Cloud
-                </h2>
-                <p className="text-sm text-[#5C665B] leading-relaxed">
-                  Verify your device with Google Sign-In to establish a live encrypted connection to
-                  your school&apos;s private Firestore workspace before entering your Student or
-                  Staff credentials.
+              <div className="space-y-2.5">
+                <h1 className="font-editorial text-3xl sm:text-4xl font-semibold leading-tight text-[#2E3A2F]">
+                  {schoolConfig?.schoolName || 'Welcome to School'}
+                </h1>
+                <p className="text-sm text-[#5C665B]">
+                  Sign in with your Google account to enter the campus portal.
                 </p>
               </div>
 
@@ -267,43 +197,34 @@ export const PortalLoginGate: React.FC<PortalLoginGateProps> = ({
                 {submitting ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
                 ) : (
-                  <ShieldCheck className="w-4 h-4" />
+                  <ArrowRight className="w-4 h-4" />
                 )}
-                <span>Continue with Google Sign-In</span>
+                <span>Continue with Google</span>
               </button>
-
-              <p className="text-xs text-[#5C665B] leading-relaxed">
-                School rosters, attendance registers, timetables, and homework diaries sync live
-                across authorized Principal, Teacher, and Student devices.
-              </p>
             </div>
           ) : configLoading ? (
             <div className="py-12 flex flex-col items-center gap-3 text-center">
               <Loader2 className="w-6 h-6 animate-spin text-[#6B7F5B]" />
-              <p className="text-sm text-[#5C665B]">Loading school cloud configuration...</p>
+              <p className="text-sm text-[#5C665B]">Opening campus…</p>
             </div>
           ) : !schoolConfig?.initialized ? (
-            /* Step 2: First-Run Principal Cloud Setup */
             <div className="space-y-6">
               <div className="space-y-2">
-                <p className="text-xs font-mono text-[#C96F4F]">FIRST-RUN SCHOOL SETUP</p>
                 <h2 className="font-editorial text-3xl font-semibold text-[#2E3A2F]">
-                  Initialize School Workspace
+                  Set Up Your School
                 </h2>
-                <p className="text-sm text-[#5C665B] leading-relaxed">
-                  Provision your 48 sections (LKG–Class 10), 48 teachers, 1,680 student profiles
-                  (35 per section), and conflict-free 8-period timetables into Firebase.
+                <p className="text-sm text-[#5C665B]">
+                  Create your school workspace and Principal password to get started.
                 </p>
               </div>
 
               {!isBootstrapAdmin ? (
-                <div className="p-5 rounded-md bg-[#FDFCF8] border border-[#D9C9B2] space-y-2">
+                <div className="p-5 rounded-md bg-[#FDFCF8] border border-[#D9C9B2] space-y-1.5">
                   <p className="text-sm font-medium text-[#2E3A2F]">
-                    Waiting for Principal Initialization
+                    Campus setup pending
                   </p>
                   <p className="text-xs text-[#5C665B] leading-relaxed">
-                    Only the authorized School Principal account can initialize the cloud database
-                    for the first time. Please sign in with the Principal&apos;s Google account.
+                    Your Principal needs to finish setting up the school workspace first.
                   </p>
                 </div>
               ) : (
@@ -353,14 +274,14 @@ export const PortalLoginGate: React.FC<PortalLoginGateProps> = ({
 
                   <div>
                     <label className="block text-xs font-medium text-[#2E3A2F] mb-1.5">
-                      Create Principal Portal Password
+                      Principal Portal Password
                     </label>
                     <div className="relative">
                       <input
                         type={showPassword ? 'text' : 'password'}
                         required
                         minLength={6}
-                        placeholder="Choose a private password (min 6 chars)"
+                        placeholder="At least 6 characters"
                         value={setupPrincipalPassword}
                         onChange={(e) => setSetupPrincipalPassword(e.target.value)}
                         className="w-full px-3.5 py-2.5 pr-10 text-sm bg-[#FDFCF8] border border-[#D9C9B2] rounded-md text-[#2E3A2F]"
@@ -374,10 +295,6 @@ export const PortalLoginGate: React.FC<PortalLoginGateProps> = ({
                         {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                       </button>
                     </div>
-                    <p className="text-xs text-[#5C665B] mt-1.5">
-                      This password unlocks the Principal domain under Staff Login. It is stored
-                      strictly as a salted cryptographic hash.
-                    </p>
                   </div>
 
                   {errorMsg && (
@@ -403,25 +320,21 @@ export const PortalLoginGate: React.FC<PortalLoginGateProps> = ({
                     ) : (
                       <ArrowRight className="w-4 h-4" />
                     )}
-                    <span>Initialize 48 Sections &amp; Cloud Database</span>
+                    <span>Launch School Workspace</span>
                   </button>
                 </form>
               )}
             </div>
           ) : (
-            /* Step 3: Private EduSync Portal Login (Student | Staff — No Role Picker under Staff) */
             <div className="space-y-6">
               <div className="space-y-2">
-                <p className="text-xs font-mono text-[#6B7F5B]">
-                  {schoolConfig.schoolName.toUpperCase()} · {schoolConfig.academicYear}
-                </p>
-                <h2 className="font-editorial text-3xl font-semibold text-[#2E3A2F]">
-                  School Portal Sign In
-                </h2>
+                <h1 className="font-editorial text-3xl font-semibold text-[#2E3A2F]">
+                  {schoolConfig.schoolName}
+                </h1>
                 <p className="text-sm text-[#5C665B]">
                   {loginTab === 'staff'
-                    ? 'Enter your assigned Staff ID and private password to open your authorized domain.'
-                    : 'Enter the Student ID and password issued by your Class Teacher.'}
+                    ? 'Enter your Staff ID and password.'
+                    : 'Enter your Student ID and password.'}
                 </p>
               </div>
 
@@ -506,7 +419,7 @@ export const PortalLoginGate: React.FC<PortalLoginGateProps> = ({
                       type={showPassword ? 'text' : 'password'}
                       required
                       autoComplete="current-password"
-                      placeholder="Enter your school password"
+                      placeholder="Enter your password"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       className="w-full px-3.5 py-2.5 pr-10 text-sm bg-[#FDFCF8] border border-[#D9C9B2] rounded-md text-[#2E3A2F] placeholder:text-[#5C665B]/60"
@@ -538,7 +451,7 @@ export const PortalLoginGate: React.FC<PortalLoginGateProps> = ({
                   ) : (
                     <ArrowRight className="w-4 h-4" />
                   )}
-                  <span>{loginTab === 'staff' ? 'Open Staff Domain' : 'Open Student Portal'}</span>
+                  <span>Sign In</span>
                 </button>
               </form>
 
@@ -549,28 +462,23 @@ export const PortalLoginGate: React.FC<PortalLoginGateProps> = ({
                     onClick={() => setShowReferenceGuide((v) => !v)}
                     className="text-xs font-medium text-[#6B7F5B] hover:text-[#2E3A2F] transition-colors cursor-pointer"
                   >
-                    {showReferenceGuide
-                      ? 'Hide school ID format reference'
-                      : 'View school ID format reference'}
+                    {showReferenceGuide ? 'Hide ID reference' : 'View ID reference'}
                   </button>
                   {showReferenceGuide && (
                     <div className="mt-3 p-3.5 rounded-md bg-[#FDFCF8] border border-[#D9C9B2] text-xs text-[#5C665B] space-y-1.5">
                       <p>
                         <strong className="text-[#2E3A2F]">Principal ID:</strong>{' '}
-                        <span className="font-mono">{schoolConfig.principalId}</span> · Use the
-                        password you created during workspace initialization.
+                        <span className="font-mono">{schoolConfig.principalId}</span>
                       </p>
                       <p>
                         <strong className="text-[#2E3A2F]">Teacher IDs:</strong>{' '}
-                        <span className="font-mono">TCH001</span> to{' '}
-                        <span className="font-mono">TCH048</span> · View or reset issued teacher
-                        access codes inside the Principal Staff Directory.
+                        <span className="font-mono">TCH001</span> –{' '}
+                        <span className="font-mono">TCH048</span>
                       </p>
                       <p>
                         <strong className="text-[#2E3A2F]">Student IDs:</strong>{' '}
-                        <span className="font-mono">STU-2025-0001</span> to{' '}
-                        <span className="font-mono">STU-2025-1680</span> · Issued &amp; managed by
-                        Class Teachers and Principal inside Roster &amp; Credentials.
+                        <span className="font-mono">STU-2025-0001</span> –{' '}
+                        <span className="font-mono">STU-2025-1680</span>
                       </p>
                     </div>
                   )}
@@ -580,11 +488,14 @@ export const PortalLoginGate: React.FC<PortalLoginGateProps> = ({
           )}
         </div>
 
-        <footer className="text-xs text-[#5C665B] flex flex-wrap items-center justify-between gap-2 pt-4 border-t border-[#D9C9B2]/70">
-          <span>EduSync Private School Operations</span>
-          <span className="font-mono">8:00 AM – 2:00 PM · Mon–Sat (2nd &amp; 4th Sat Off)</span>
+        <footer className="text-xs text-[#5C665B] flex items-center justify-between gap-2 pt-4 border-t border-[#D9C9B2]/70">
+          <span>{schoolConfig?.schoolName || 'EduSync'}</span>
+          {firebaseUser?.email ? (
+            <span className="truncate max-w-[200px]">{firebaseUser.email}</span>
+          ) : null}
         </footer>
       </div>
     </div>
   );
 };
+

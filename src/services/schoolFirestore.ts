@@ -150,11 +150,13 @@ export async function initializeSchoolCloud(params: {
     }
 
     if (auth.currentUser) {
+      const principalStaffAuth = bundle.staffAuthDocs.find((s) => s.role === 'principal');
       const adminBinding: UserBinding = {
         uid: auth.currentUser.uid,
         role: 'principal',
         portalId: cleanPrincipalId,
         sectionId: 'ALL',
+        credentialProof: principalStaffAuth?.passwordHash || '',
         updatedAt: nowIso,
       };
       batch1.set(doc(db, 'userBindings', auth.currentUser.uid), adminBinding);
@@ -227,11 +229,11 @@ export async function authenticateStaffPortal(
     throw new Error('Incorrect Staff ID or password. Please try again.');
   }
 
-  // If signing into Principal domain, ensure the connected Google account has admin authorization
+  // Principal access is locked strictly to the ONE authorized Principal Gmail account
   if (staffAuth.role === 'principal') {
     if (!isCurrentUserBootstrapAdmin()) {
       throw new Error(
-        'Principal workspace requires the authorized Principal Google account to be connected.'
+        `Principal access is restricted exclusively to the authorized Principal Gmail (${BOOTSTRAP_ADMIN_EMAIL}). Please switch Google accounts to sign in as Principal.`
       );
     }
     if (auth.currentUser) {
@@ -240,6 +242,7 @@ export async function authenticateStaffPortal(
         role: 'principal',
         portalId: staffAuth.staffId,
         sectionId: 'ALL',
+        credentialProof: staffAuth.passwordHash,
         updatedAt: new Date().toISOString(),
       };
       try {
@@ -256,7 +259,7 @@ export async function authenticateStaffPortal(
     };
   }
 
-  // Teacher domain
+  // Teacher domain: ANY verified Gmail account works with a valid Teacher ID + Password
   let teacherName = staffAuth.staffId;
   try {
     const tSnap = await getDoc(doc(db, 'teachers', staffAuth.staffId));
@@ -272,13 +275,20 @@ export async function authenticateStaffPortal(
     handleFirestoreError(err, OperationType.GET, `teachers/${staffAuth.staffId}`);
   }
 
-  // For non-admin Google accounts, verify they have a Principal-authorized teacher binding
+  // Bind ANY signed-in Gmail user to this verified Teacher role & assigned section
   if (auth.currentUser && !isCurrentUserBootstrapAdmin()) {
-    const existingBinding = await fetchUserBinding(auth.currentUser.uid);
-    if (!existingBinding || existingBinding.role !== 'teacher') {
-      throw new Error(
-        'This Google account is not yet linked to a staff profile. Ask the Principal to authorize your account or sign in on an authorized school workstation.'
-      );
+    const binding: UserBinding = {
+      uid: auth.currentUser.uid,
+      role: 'teacher',
+      portalId: staffAuth.staffId,
+      sectionId: staffAuth.sectionId,
+      credentialProof: staffAuth.passwordHash,
+      updatedAt: new Date().toISOString(),
+    };
+    try {
+      await setDoc(doc(db, 'userBindings', auth.currentUser.uid), binding);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `userBindings/${auth.currentUser.uid}`);
     }
   }
 
@@ -342,13 +352,14 @@ export async function authenticateStudentPortal(
     throw new Error('Incorrect Student ID or password.');
   }
 
-  // Bind non-admin Google user to student role BEFORE reading roster
+  // Bind ANY signed-in Gmail user to this verified Student role BEFORE reading roster
   if (auth.currentUser && !isCurrentUserBootstrapAdmin()) {
     const binding: UserBinding = {
       uid: auth.currentUser.uid,
       role: 'student',
       portalId: studentId,
       sectionId,
+      credentialProof: entry.passwordHash,
       updatedAt: new Date().toISOString(),
     };
     try {
@@ -879,7 +890,7 @@ export async function addStudentToSection(params: {
     batch.set(doc(db, 'sectionRosters', updatedRoster.sectionId), updatedRoster);
     batch.set(doc(db, 'sectionCredentials', updatedCredentials.sectionId), updatedCredentials);
     batch.set(doc(db, 'sectionAuth', updatedAuth.sectionId), updatedAuth);
-    if (indexDoc && isCurrentUserBootstrapAdmin()) {
+    if (indexDoc) {
       batch.set(doc(db, 'schoolConfig', 'studentIndex'), {
         ...indexDoc,
         map: { ...indexDoc.map, [studentId]: params.roster.sectionId },

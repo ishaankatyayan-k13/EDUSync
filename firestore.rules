@@ -32,11 +32,10 @@ service cloud.firestore {
       return isSignedIn() && request.auth.token.email_verified == true;
     }
 
+    // Principal is strictly restricted to ONE authorized Gmail account
     function isAdmin() {
-      return isVerified() && (
-        request.auth.token.email == 'ishaankatyayan108@gmail.com' ||
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
-      );
+      return isVerified() &&
+        request.auth.token.email == 'ishaankatyayan108@gmail.com';
     }
 
     function hasBinding() {
@@ -117,13 +116,32 @@ service cloud.firestore {
     }
 
     function isValidUserBinding(data, uid) {
-      return data.keys().hasAll(['uid', 'role', 'portalId', 'sectionId', 'updatedAt']) &&
-        data.keys().hasOnly(['uid', 'role', 'portalId', 'sectionId', 'updatedAt']) &&
+      return data.keys().hasAll(['uid', 'role', 'portalId', 'sectionId', 'credentialProof', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'role', 'portalId', 'sectionId', 'credentialProof', 'updatedAt']) &&
         data.uid is string && data.uid == uid && data.uid.size() <= 128 &&
         data.role is string && data.role in ['principal', 'teacher', 'student'] &&
         data.portalId is string && data.portalId.size() >= 2 && data.portalId.size() <= 32 &&
         data.sectionId is string && data.sectionId.size() >= 1 && data.sectionId.size() <= 16 &&
+        data.credentialProof is string && data.credentialProof.size() >= 32 && data.credentialProof.size() <= 128 &&
         data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidTeacherSelfBind(data) {
+      return data.role == 'teacher' &&
+        exists(/databases/$(database)/documents/staffAuth/$(data.portalId)) &&
+        get(/databases/$(database)/documents/staffAuth/$(data.portalId)).data.role == 'teacher' &&
+        get(/databases/$(database)/documents/staffAuth/$(data.portalId)).data.active == true &&
+        get(/databases/$(database)/documents/staffAuth/$(data.portalId)).data.sectionId == data.sectionId &&
+        get(/databases/$(database)/documents/staffAuth/$(data.portalId)).data.passwordHash == data.credentialProof;
+    }
+
+    function isValidStudentSelfBind(data) {
+      return data.role == 'student' &&
+        exists(/databases/$(database)/documents/sectionRosters/$(data.sectionId)) &&
+        exists(/databases/$(database)/documents/sectionAuth/$(data.sectionId)) &&
+        data.portalId in get(/databases/$(database)/documents/sectionAuth/$(data.sectionId)).data.hashes &&
+        get(/databases/$(database)/documents/sectionAuth/$(data.sectionId)).data.hashes[data.portalId].active == true &&
+        get(/databases/$(database)/documents/sectionAuth/$(data.sectionId)).data.hashes[data.portalId].passwordHash == data.credentialProof;
     }
 
     function isValidTeacher(data, teacherId) {
@@ -245,10 +263,20 @@ service cloud.firestore {
     match /schoolConfig/{configId} {
       allow get: if isVerified() && isValidId(configId) && configId in ['main', 'studentIndex'];
       allow list: if false;
-      allow create, update: if isVerified() && isValidId(configId) &&
+      allow create: if isVerified() && isValidId(configId) &&
         ((configId == 'main' && isValidSchoolConfigMain(incoming())) ||
          (configId == 'studentIndex' && isValidStudentIndex(incoming()))) &&
         isAdmin();
+      allow update: if isVerified() && isValidId(configId) && (
+        (configId == 'main' && isValidSchoolConfigMain(incoming()) && isAdmin()) ||
+        (configId == 'studentIndex' && isValidStudentIndex(incoming()) && (
+          isAdmin() || (
+            isAnyBoundTeacher() &&
+            incoming().totalStudents >= existing().totalStudents &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['map', 'totalStudents', 'updatedAt'])
+          )
+        ))
+      );
       allow delete: if false;
     }
 
@@ -277,8 +305,8 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(sectionId);
     }
 
-    // Hardened Role Binding: Non-admins may ONLY self-bind as read-only 'student';
-    // privileged 'principal' and 'teacher' bindings require Principal (isAdmin) authority.
+    // Principal binding is strictly locked to the ONE authorized Principal Gmail (isAdmin).
+    // Teachers and Students may connect with ANY verified Gmail and bind by proving their ID + Password hash.
     match /userBindings/{uid} {
       allow get: if isVerified() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
       allow list: if isAdmin();
@@ -286,17 +314,14 @@ service cloud.firestore {
         isValidUserBinding(incoming(), uid) &&
         (isAdmin() || (
           request.auth.uid == uid &&
-          incoming().role == 'student' &&
-          exists(/databases/$(database)/documents/sectionRosters/$(incoming().sectionId))
+          (isValidTeacherSelfBind(incoming()) || isValidStudentSelfBind(incoming()))
         ));
       allow update: if isVerified() && isValidId(uid) &&
         isValidUserBinding(incoming(), uid) &&
         (isAdmin() || (
           request.auth.uid == uid &&
-          incoming().role == 'student' &&
-          existing().role == 'student' &&
-          exists(/databases/$(database)/documents/sectionRosters/$(incoming().sectionId)) &&
-          incoming().diff(existing()).affectedKeys().hasOnly(['portalId', 'sectionId', 'updatedAt'])
+          (isValidTeacherSelfBind(incoming()) || isValidStudentSelfBind(incoming())) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['role', 'portalId', 'sectionId', 'credentialProof', 'updatedAt'])
         ));
       allow delete: if isAdmin() && isValidId(uid);
     }

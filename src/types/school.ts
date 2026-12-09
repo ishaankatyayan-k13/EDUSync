@@ -84,6 +84,7 @@ export interface UserBinding {
   role: PortalRole;
   portalId: string;
   sectionId: string;
+  credentialProof: string;
   updatedAt: string;
 }
 
